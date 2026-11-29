@@ -2,15 +2,16 @@
 
 /**
  * networkTransport.ts
- * Socket.io client wrapper for Bid Wars multiplayer.
- * Runs only in the browser. All game logic remains server-authoritative
- * when in multiplayer mode.
+ * Dual-backend transport for Bid Wars multiplayer:
+ *  - Socket.io mode when a dedicated Node.js socket server URL is provided
+ *  - Built-in Vercel HTTP polling mode (/api/multiplayer) when hosted purely on Vercel
  */
 
 import { io, Socket } from 'socket.io-client';
 import type { GameState, JoinRoomPayload, MultiplayerRoomState } from '@/src/types/game';
 
 export type TransportState = 'idle' | 'connecting' | 'connected' | 'error';
+export type TransportMode = 'socket' | 'http';
 
 type StateUpdateCallback = (state: GameState) => void;
 type RoomUpdateCallback = (room: MultiplayerRoomState) => void;
@@ -20,6 +21,8 @@ type DisconnectCallback = (reason: string) => void;
 
 class NetworkTransport {
   private socket: Socket | null = null;
+  private mode: TransportMode = 'http';
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
   private _state: TransportState = 'idle';
   private _playerId: string | null = null;
   private _roomCode: string | null = null;
@@ -38,6 +41,17 @@ class NetworkTransport {
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
   connect(socketUrl: string, path = '/socket.io'): Promise<void> {
+    if (this._state === 'connected') return Promise.resolve();
+
+    // Built-in Vercel /api/multiplayer mode (zero external Node.js server required)
+    if (!socketUrl || socketUrl === 'vercel') {
+      this.mode = 'http';
+      this._state = 'connected';
+      this.onConnectCb?.();
+      return Promise.resolve();
+    }
+
+    this.mode = 'socket';
     if (this.socket?.connected) return Promise.resolve();
 
     return new Promise((resolve, reject) => {
@@ -67,6 +81,7 @@ class NetworkTransport {
   }
 
   disconnect(): void {
+    this.stopPolling();
     this.socket?.disconnect();
     this.socket = null;
     this._state = 'idle';
@@ -76,38 +91,93 @@ class NetworkTransport {
 
   // ── Room actions ──────────────────────────────────────────────────────────
 
-  createRoom(payload: JoinRoomPayload): Promise<{ roomCode: string; playerId: string }> {
+  async createRoom(payload: JoinRoomPayload): Promise<{ roomCode: string; playerId: string }> {
+    if (this.mode === 'http') {
+      const res = await this.httpAction('create', payload);
+      this._roomCode = res.roomCode;
+      this._playerId = res.playerId;
+      this.startPolling();
+      return { roomCode: res.roomCode, playerId: res.playerId };
+    }
     return this.emit('room:create', payload);
   }
 
-  joinRoom(roomCode: string, payload: JoinRoomPayload): Promise<{ roomCode: string; playerId: string }> {
+  async joinRoom(roomCode: string, payload: JoinRoomPayload): Promise<{ roomCode: string; playerId: string }> {
+    if (this.mode === 'http') {
+      const res = await this.httpAction('join', { roomCode, ...payload });
+      this._roomCode = res.roomCode;
+      this._playerId = res.playerId;
+      this.startPolling();
+      return { roomCode: res.roomCode, playerId: res.playerId };
+    }
     return this.emit('room:join', { roomCode, ...payload });
   }
 
   leaveRoom(): void {
+    if (this.mode === 'http') {
+      this.stopPolling();
+      if (this._roomCode && this._playerId) {
+        void this.httpAction('leave', {
+          roomCode: this._roomCode,
+          playerId: this._playerId,
+        }).catch(() => {});
+      }
+      this._roomCode = null;
+      return;
+    }
     this.socket?.emit('room:leave');
     this._roomCode = null;
   }
 
   setReady(ready: boolean): void {
+    if (this.mode === 'http') {
+      void this.httpAction('ready', { ready }).catch((e) =>
+        this.onErrorCb?.((e as Error).message)
+      );
+      return;
+    }
     this.socket?.emit('room:ready', { ready });
   }
 
   startGame(): void {
+    if (this.mode === 'http') {
+      void this.httpAction('start').catch((e) =>
+        this.onErrorCb?.((e as Error).message)
+      );
+      return;
+    }
     this.socket?.emit('room:start');
   }
 
   toggleBots(enabled: boolean): void {
+    if (this.mode === 'http') {
+      void this.httpAction('toggleBots', { enabled }).catch((e) =>
+        this.onErrorCb?.((e as Error).message)
+      );
+      return;
+    }
     this.socket?.emit('room:toggleBots', { enabled });
   }
 
   // ── Game actions ──────────────────────────────────────────────────────────
 
   placeBid(amount: number): void {
+    if (this.mode === 'http') {
+      void this.httpAction('bid', { amount }).catch((e) =>
+        this.onErrorCb?.((e as Error).message)
+      );
+      return;
+    }
     this.socket?.emit('game:bid', { amount });
   }
 
   passRound(): void {
+    if (this.mode === 'http') {
+      void this.httpAction('pass').catch((e) =>
+        this.onErrorCb?.((e as Error).message)
+      );
+      return;
+    }
     this.socket?.emit('game:pass');
   }
 
@@ -138,7 +208,74 @@ class NetworkTransport {
     return () => { this.onDisconnectCb = null; };
   }
 
-  // ── Private helpers ───────────────────────────────────────────────────────
+  // ── HTTP Polling helpers (Vercel mode) ────────────────────────────────────
+
+  private async httpAction(
+    action: string,
+    extra: Record<string, unknown> | JoinRoomPayload = {}
+  ): Promise<{ roomCode: string; playerId: string; state?: GameState }> {
+    const res = await fetch('/api/multiplayer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action,
+        roomCode: this._roomCode ?? undefined,
+        playerId: this._playerId ?? undefined,
+        ...extra,
+      }),
+    });
+
+    const data = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      roomCode?: string;
+      playerId?: string;
+      state?: GameState;
+    };
+
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error || `Request failed (${res.status})`);
+    }
+
+    if (data.state) {
+      this.onStateUpdateCb?.(data.state);
+    }
+
+    return {
+      roomCode: data.roomCode || this._roomCode || '',
+      playerId: data.playerId || this._playerId || '',
+      state: data.state,
+    };
+  }
+
+  private startPolling(): void {
+    this.stopPolling();
+    this.pollTimer = setInterval(async () => {
+      if (!this._roomCode || !this._playerId) return;
+      try {
+        const res = await fetch(
+          `/api/multiplayer?roomCode=${encodeURIComponent(this._roomCode)}&playerId=${encodeURIComponent(this._playerId)}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { ok?: boolean; state?: GameState };
+        if (data.ok && data.state) {
+          this.onStateUpdateCb?.(data.state);
+        }
+      } catch {
+        // Ignore transient network hiccups during polling
+      }
+    }, 650);
+  }
+
+  private stopPolling(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  // ── Socket.io helpers ─────────────────────────────────────────────────────
 
   private attachListeners(): void {
     if (!this.socket) return;

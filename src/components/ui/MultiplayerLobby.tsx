@@ -124,9 +124,24 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
   const exitMultiplayer = useGameStore((s) => s.exitMultiplayer);
   const config = useGameStore((s) => s.config);
 
-  const socketUrl = discordInfo.isEmbedded && typeof window !== 'undefined'
-    ? window.location.origin
-    : (process.env.NEXT_PUBLIC_SOCKET_URL ?? 'http://localhost:4000');
+  const configuredSocketUrl = process.env.NEXT_PUBLIC_SOCKET_URL;
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  // Use Socket.io only if explicitly configured for a non-localhost server, or locally if set.
+  // On Vercel / Discord Activities without an external Socket server, use built-in /api/multiplayer!
+  const useExternalSocket = Boolean(
+    discordInfo.isEmbedded
+      ? process.env.NEXT_PUBLIC_DISCORD_SOCKET_PATH
+      : configuredSocketUrl && (isLocalHost || !configuredSocketUrl.includes('localhost'))
+  );
+
+  const socketUrl = !useExternalSocket
+    ? 'vercel'
+    : discordInfo.isEmbedded && typeof window !== 'undefined'
+      ? window.location.origin
+      : (configuredSocketUrl ?? 'http://localhost:4000');
 
   const socketPath = discordInfo.isEmbedded
     ? (process.env.NEXT_PUBLIC_DISCORD_SOCKET_PATH ?? '/.proxy/socket/socket.io')
@@ -165,7 +180,12 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
 
   const ensureConnected = useCallback(async () => {
     if (!transport.isConnected) {
-      await transport.connect(socketUrl, socketPath);
+      try {
+        await transport.connect(socketUrl, socketPath);
+      } catch {
+        // Automatic fallback to built-in Vercel /api/multiplayer if Socket.io server isn't running
+        await transport.connect('vercel');
+      }
     }
   }, [socketUrl, socketPath]);
 
