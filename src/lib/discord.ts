@@ -42,6 +42,8 @@ export async function initDiscordActivity(): Promise<DiscordContextInfo> {
 
   const params = new URLSearchParams(window.location.search);
   const frameId = params.get('frame_id');
+  const queryInstanceId = params.get('instance_id');
+  const queryChannelId = params.get('channel_id');
   const clientId = process.env.NEXT_PUBLIC_DISCORD_CLIENT_ID;
 
   if (!frameId || !clientId) {
@@ -129,8 +131,8 @@ export async function initDiscordActivity(): Promise<DiscordContextInfo> {
       username,
       userId,
       avatarUrl,
-      instanceId: sdkInstance.instanceId,
-      channelId: sdkInstance.channelId,
+      instanceId: sdkInstance.instanceId || queryInstanceId,
+      channelId: sdkInstance.channelId || queryChannelId,
       participants,
     };
   } catch (err) {
@@ -141,8 +143,8 @@ export async function initDiscordActivity(): Promise<DiscordContextInfo> {
       username: 'Discord Bidder',
       userId: `discord-${Date.now().toString(36)}`,
       avatarUrl: null,
-      instanceId: sdkInstance?.instanceId ?? null,
-      channelId: sdkInstance?.channelId ?? null,
+      instanceId: sdkInstance?.instanceId ?? queryInstanceId ?? null,
+      channelId: sdkInstance?.channelId ?? queryChannelId ?? null,
       participants: [],
     };
   }

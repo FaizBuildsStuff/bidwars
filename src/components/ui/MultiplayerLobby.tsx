@@ -110,6 +110,7 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
   const [copied, setCopied] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const autoJoinedDiscordRef = useRef(false);
 
   // ── Read lobby state directly from the game store (populated by game:state events) ──
   const players = useGameStore((s) => s.players);
@@ -167,14 +168,21 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
     };
   }, []);
 
-  // Auto-join when in Discord Activity mode
+  // Auto-join the shared Voice Channel Activity lobby as soon as Discord SDK is ready
   useEffect(() => {
-    if (discordInfo.isEmbedded && discordInfo.instanceId && screen === 'mode') {
+    const roomKey = discordInfo.instanceId || discordInfo.channelId;
+    if (
+      discordInfo.isEmbedded &&
+      roomKey &&
+      !autoJoinedDiscordRef.current &&
+      !inRoom
+    ) {
+      autoJoinedDiscordRef.current = true;
       setScreen('discord');
-      handleDiscordJoin();
+      void handleDiscordJoin();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [discordInfo.isEmbedded]);
+  }, [discordInfo.isEmbedded, discordInfo.instanceId, discordInfo.channelId, discordInfo.username, inRoom]);
 
   // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -238,7 +246,7 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
     setErrorMsg('');
     try {
       await ensureConnected();
-      const instanceId = discordInfo.instanceId ?? 'discord-lobby';
+      const instanceId = discordInfo.instanceId || discordInfo.channelId || 'discord-lobby';
       const result = await transport.joinRoom(instanceId, buildPayload('discord'));
       enterMultiplayerLobby(result.roomCode, result.playerId, 'discord');
       setStatus('inroom');
@@ -273,6 +281,7 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
 
   const handleBack = () => {
     exitMultiplayer();
+    autoJoinedDiscordRef.current = false;
     setStatus('idle');
     setErrorMsg('');
     setIsReady(false);
