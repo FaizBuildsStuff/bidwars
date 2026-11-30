@@ -272,7 +272,7 @@ class NetworkTransport {
       } catch {
         // Ignore transient network hiccups during polling
       }
-    }, 650);
+    }, 900);
   }
 
   private stopPolling(): void {

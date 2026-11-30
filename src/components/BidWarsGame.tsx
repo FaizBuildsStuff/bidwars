@@ -44,6 +44,7 @@ export function BidWarsGame() {
 
   // Track whether the multiplayer lobby is showing (phase=LOBBY and isMultiplayer requested)
   const [showLobby, setShowLobby] = useState(true);
+  const [networkError, setNetworkError] = useState<string | null>(null);
 
   // Initialize Discord Embedded App SDK (graceful fallback in standalone browser)
   useEffect(() => {
@@ -62,10 +63,17 @@ export function BidWarsGame() {
   // The transport singleton holds only one callback so this single registration
   // is the authoritative sink for all game:state events in multiplayer.
   useEffect(() => {
-    const unsub = transport.onStateUpdate((state) => {
+    const unsubState = transport.onStateUpdate((state) => {
+      setNetworkError(null);
       applyServerState(state);
     });
-    return unsub;
+    const unsubErr = transport.onError((msg) => {
+      if (msg) setNetworkError(msg);
+    });
+    return () => {
+      unsubState();
+      unsubErr();
+    };
   }, [applyServerState]);
 
   // 1-second authoritative game tick (practice mode only — server drives multiplayer)
@@ -89,6 +97,17 @@ export function BidWarsGame() {
 
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#23100a]">
+      {networkError && !showLobby && (
+        <div className="fixed top-4 left-1/2 z-50 -translate-x-1/2 flex items-center gap-3 rounded-xl border border-red-700/60 bg-red-950/95 px-4 py-2.5 text-xs font-medium text-red-200 shadow-2xl backdrop-blur">
+          <span>{networkError}</span>
+          <button
+            onClick={() => setNetworkError(null)}
+            className="rounded px-2 py-0.5 text-red-300 hover:bg-red-900/60"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {showLobby && (
         <MultiplayerLobby
           discordInfo={discordInfo}

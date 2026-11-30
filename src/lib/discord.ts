@@ -64,11 +64,11 @@ export async function initDiscordActivity(): Promise<DiscordContextInfo> {
     await sdkInstance.ready();
 
     // OAuth2 Authorization + Server-side Token Exchange
+    // Omit prompt: 'none' so first-time friends get the 1-click Authorize popup
     const { code } = await sdkInstance.commands.authorize({
       client_id: clientId,
       response_type: 'code',
       state: '',
-      prompt: 'none',
       scope: ['identify', 'guilds'],
     });
 

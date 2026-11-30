@@ -7,6 +7,7 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private enabled = true;
+  private unlockAttached = false;
 
   public setEnabled(enabled: boolean) {
     this.enabled = enabled;
@@ -16,8 +17,21 @@ class SoundEngine {
     return this.enabled;
   }
 
+  private attachUnlockListeners() {
+    if (this.unlockAttached || typeof window === 'undefined') return;
+    this.unlockAttached = true;
+    const unlock = () => {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+  }
+
   private getContext(): AudioContext | null {
     if (!this.enabled || typeof window === 'undefined') return null;
+    this.attachUnlockListeners();
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||

@@ -5,6 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Billboard } from '@react-three/drei';
 import { CharacterArchetype, GamePhase, Player } from '@/src/types/game';
+import { useGameStore } from '@/src/engine/gameStore';
 import { getHallTextureAtlas } from './proceduralTextures';
 
 // Shared sculpted geometries created once for 60 FPS across all characters
@@ -176,6 +177,8 @@ export const BidderCharacter = React.memo(function BidderCharacter({
 
   const atlas = useMemo(() => getHallTextureAtlas(), []);
   const geos = useMemo(() => getSharedCharacterGeos(), []);
+  const localPlayerId = useGameStore((s) => s.localPlayerId);
+  const isLocalPlayer = player.id === localPlayerId;
 
   const skinColor = useMemo(() => {
     switch (player.archetype) {
@@ -316,7 +319,7 @@ export const BidderCharacter = React.memo(function BidderCharacter({
       </group>
 
       <Nameplate3D
-        label={`${player.name}${player.isHuman ? ' (You)' : ''}${
+        label={`${player.name}${isLocalPlayer ? ' (You)' : ''}${
           isHighestBidder ? ' • Leading' : player.hasPassed ? ' • Passed' : ''
         }`}
         isHighestBidder={isHighestBidder}

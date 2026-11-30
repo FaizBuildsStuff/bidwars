@@ -224,6 +224,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (state.highestBidderId === playerId) return; // Current leader cannot pass
 
     if (state.isMultiplayer) {
+      soundEngine.playPass();
       get().passNetworkRound();
       return;
     }
@@ -480,7 +481,44 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   applyServerState: (serverState) => {
-    set((prev) => ({ ...prev, ...serverState }));
+    const prev = get();
+
+    // Play auction sound effects when transitioning between server-driven states
+    if (serverState.phase && serverState.phase !== prev.phase) {
+      switch (serverState.phase) {
+        case 'INTRO':
+          soundEngine.playRoundIntro();
+          break;
+        case 'BIDDING':
+        case 'GOING_ONCE':
+          soundEngine.playGavel(false);
+          break;
+        case 'SOLD':
+        case 'GAME_OVER':
+          soundEngine.playGavel(true);
+          break;
+        case 'REVEAL': {
+          const latestResult = serverState.roundHistory?.[serverState.roundHistory.length - 1];
+          soundEngine.playReveal((latestResult?.profit ?? 0) >= 0);
+          break;
+        }
+      }
+    } else if (
+      serverState.bidHistory &&
+      serverState.bidHistory.length > prev.bidHistory.length
+    ) {
+      soundEngine.playBid(serverState.highestBidderId === prev.localPlayerId);
+    } else if (
+      (serverState.phase === 'BIDDING' || serverState.phase === 'GOING_ONCE') &&
+      typeof serverState.timeLeft === 'number' &&
+      serverState.timeLeft < prev.timeLeft &&
+      serverState.timeLeft > 0 &&
+      serverState.timeLeft <= 5
+    ) {
+      soundEngine.playTick(serverState.timeLeft <= 3);
+    }
+
+    set((state) => ({ ...state, ...serverState }));
   },
 
   placeNetworkBid: (amount) => {
