@@ -99,10 +99,15 @@ function ModeCard({ title, description, badge, onClick, disabled }: ModeCardProp
 
 interface MultiplayerLobbyProps {
   discordInfo: DiscordContextInfo;
+  discordReady?: boolean;
   onPractice: () => void;
 }
 
-export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyProps) {
+export function MultiplayerLobby({
+  discordInfo,
+  discordReady = true,
+  onPractice,
+}: MultiplayerLobbyProps) {
   const [screen, setScreen] = useState<Screen>(() => {
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('frame_id')) {
       return 'discord';
@@ -128,6 +133,7 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
 
   const enterMultiplayerLobby = useGameStore((s) => s.enterMultiplayerLobby);
   const exitMultiplayer = useGameStore((s) => s.exitMultiplayer);
+  const setHumanName = useGameStore((s) => s.setHumanName);
   const config = useGameStore((s) => s.config);
 
   const configuredSocketUrl = process.env.NEXT_PUBLIC_SOCKET_URL;
@@ -173,8 +179,9 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
     };
   }, []);
 
-  // Auto-join the shared Voice Channel Activity lobby as soon as Discord SDK is ready
+  // Auto-join the shared Voice Channel Activity lobby only AFTER Discord SDK auth completes
   useEffect(() => {
+    if (!discordReady) return;
     const roomKey = discordInfo.instanceId || discordInfo.channelId;
     if (
       discordInfo.isEmbedded &&
@@ -187,7 +194,7 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
       void handleDiscordJoin();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [discordInfo.isEmbedded, discordInfo.instanceId, discordInfo.channelId, discordInfo.username, inRoom]);
+  }, [discordReady, discordInfo.isEmbedded, discordInfo.instanceId, discordInfo.channelId, discordInfo.username, inRoom]);
 
   // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -203,7 +210,9 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
   }, [socketUrl, socketPath]);
 
   const buildPayload = (mode: GameMode): JoinRoomPayload => ({
-    name: discordInfo.username || config.humanName || 'Player',
+    name: discordInfo.isEmbedded
+      ? (discordInfo.username || 'Discord Bidder')
+      : (config.humanName?.trim() || 'Player'),
     avatarUrl: discordInfo.avatarUrl ?? undefined,
     discordUserId:
       discordInfo.userId !== 'local-human' ? discordInfo.userId : undefined,
@@ -326,7 +335,21 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
         {/* ── Mode selection ── */}
         {!inRoom && screen === 'mode' && (
           <div className="space-y-4">
-            <h2 className="text-xs font-bold uppercase tracking-widest text-amber-600/80 mb-4">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-widest text-amber-600/80 mb-1.5">
+                Your Name
+              </label>
+              <input
+                type="text"
+                value={config.humanName}
+                onChange={(e) => setHumanName(e.target.value)}
+                placeholder="Enter your display name"
+                maxLength={24}
+                className="w-full rounded-xl border border-amber-800/50 bg-[#0d0603] px-4 py-2.5 text-sm font-semibold text-amber-100 placeholder-amber-800/60 focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
+
+            <h2 className="text-xs font-bold uppercase tracking-widest text-amber-600/80 pt-1">
               Select Game Mode
             </h2>
             <ModeCard
@@ -404,31 +427,43 @@ export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyPr
         {/* ── Discord screen ── */}
         {!inRoom && screen === 'discord' && (
           <div className="space-y-6">
-            <button
-              onClick={() => { setScreen('mode'); setStatus('idle'); setErrorMsg(''); }}
-              className="flex items-center gap-2 text-sm text-amber-500/70 hover:text-amber-400 transition-colors"
-            >
-              <IconArrowLeft className="w-4 h-4" /> Back
-            </button>
+            {!discordInfo.isEmbedded && (
+              <button
+                onClick={() => { setScreen('mode'); setStatus('idle'); setErrorMsg(''); }}
+                className="flex items-center gap-2 text-sm text-amber-500/70 hover:text-amber-400 transition-colors"
+              >
+                <IconArrowLeft className="w-4 h-4" /> Back
+              </button>
+            )}
             <div className="text-center space-y-4">
               <div className="text-4xl">🎮</div>
               <h2 className="text-xl font-bold text-amber-200">Discord Activity</h2>
               <p className="text-sm text-amber-400/70">
-                {discordInfo.isEmbedded
-                  ? `Joining as ${discordInfo.username}...`
-                  : 'Open this game as a Discord Activity to auto-join with friends.'}
+                {!discordReady
+                  ? 'Authenticating with Discord...'
+                  : discordInfo.isEmbedded
+                    ? `Joining voice channel lobby as ${discordInfo.username}...`
+                    : 'You are in a regular browser. Launch Bid Wars from a Discord Voice Channel to auto-join friends, or use Online Multiplayer with a Room Code.'}
               </p>
-              {status === 'connecting' && (
+              {(!discordReady || status === 'connecting') && (
                 <div className="flex justify-center">
                   <div className="h-6 w-6 animate-spin rounded-full border-2 border-amber-600 border-t-transparent" />
                 </div>
               )}
-              {!discordInfo.isEmbedded && status !== 'connecting' && (
+              {discordReady && discordInfo.isEmbedded && status === 'error' && (
                 <button
                   onClick={handleDiscordJoin}
                   className="rounded-xl border border-indigo-700/50 bg-indigo-900/30 px-8 py-3 text-sm font-bold text-indigo-200 hover:bg-indigo-800/40 transition-all"
                 >
-                  Join Discord Lobby
+                  Retry Joining Lobby
+                </button>
+              )}
+              {discordReady && !discordInfo.isEmbedded && (
+                <button
+                  onClick={() => setScreen('online')}
+                  className="rounded-xl border border-amber-700/50 bg-amber-900/30 px-8 py-3 text-sm font-bold text-amber-200 hover:bg-amber-800/40 transition-all"
+                >
+                  Use Online Multiplayer Instead
                 </button>
               )}
             </div>

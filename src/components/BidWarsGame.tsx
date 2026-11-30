@@ -42,6 +42,8 @@ export function BidWarsGame() {
     participants: [],
   });
 
+  const [discordReady, setDiscordReady] = useState(false);
+
   // Track whether the multiplayer lobby is showing (phase=LOBBY and isMultiplayer requested)
   const [showLobby, setShowLobby] = useState(true);
   const [networkError, setNetworkError] = useState<string | null>(null);
@@ -52,6 +54,7 @@ export function BidWarsGame() {
     initDiscordActivity().then((info) => {
       if (!mounted) return;
       setDiscordInfo(info);
+      setDiscordReady(true);
       if (info.isEmbedded && info.username) {
         setHumanName(info.username);
       }
@@ -111,6 +114,7 @@ export function BidWarsGame() {
       {showLobby && (
         <MultiplayerLobby
           discordInfo={discordInfo}
+          discordReady={discordReady}
           onPractice={handlePractice}
         />
       )}

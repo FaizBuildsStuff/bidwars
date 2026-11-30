@@ -48,13 +48,13 @@ export async function initDiscordActivity(): Promise<DiscordContextInfo> {
 
   if (!frameId || !clientId) {
     return {
-      isEmbedded: false,
+      isEmbedded: Boolean(frameId),
       authenticated: false,
-      username: 'Challenger',
-      userId: 'local-human',
+      username: frameId ? 'Discord Bidder' : 'Challenger',
+      userId: frameId ? `discord-${Date.now().toString(36)}` : 'local-human',
       avatarUrl: null,
-      instanceId: null,
-      channelId: null,
+      instanceId: queryInstanceId,
+      channelId: queryChannelId,
       participants: [],
     };
   }

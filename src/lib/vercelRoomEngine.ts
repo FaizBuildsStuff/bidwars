@@ -347,14 +347,27 @@ function advanceRoomPhase(room: VercelRoom): void {
  * Eliminates the need for a background setInterval process on serverless hosts like Vercel.
  */
 export function syncRoomClock(room: VercelRoom): boolean {
-  if (room.phase === 'LOBBY' || room.phase === 'GAME_OVER') {
-    room.lastTickAt = Date.now();
-    return false;
+  const now = Date.now();
+  let changed = false;
+
+  // Mark stale players disconnected & migrate host even while in LOBBY
+  for (const p of room.players) {
+    if (p.isHuman && p.isConnected && now - p.lastSeenAt > 15_000) {
+      p.isConnected = false;
+      changed = true;
+    }
+  }
+  if (changed) {
+    migrateHostIfNeeded(room);
   }
 
-  const now = Date.now();
+  if (room.phase === 'LOBBY' || room.phase === 'GAME_OVER') {
+    room.lastTickAt = now;
+    return changed;
+  }
+
   const elapsedSec = Math.min(30, Math.floor((now - room.lastTickAt) / 1000));
-  if (elapsedSec < 1) return false;
+  if (elapsedSec < 1) return changed;
 
   for (let step = 0; step < elapsedSec; step++) {
     const currentPhase = room.phase as GamePhase;

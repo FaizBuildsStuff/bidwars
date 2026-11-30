@@ -166,6 +166,8 @@ export async function POST(req: NextRequest) {
         lastSeenAt: Date.now(),
       });
 
+      syncRoomClock(room);
+      migrateHostIfNeeded(room);
       await saveRoom(room);
       return noCacheJson({
         ok: true,
