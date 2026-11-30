@@ -113,6 +113,45 @@ export function GameHUD({ discordInfo }: { discordInfo: DiscordContextInfo }) {
               {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
           </div>
+
+          {/* Left-Side Modern Wallet & Spend Card */}
+          {localPlayer && (
+            <div className="pointer-events-auto grid grid-cols-3 gap-2 rounded-xl border border-white/15 bg-[#120906]/88 px-3.5 py-2.5 shadow-lg backdrop-blur-xl">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                  Wallet
+                </div>
+                <div className="text-xs font-bold text-amber-300 sm:text-sm">
+                  ${localPlayer.cash.toLocaleString()}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                  Spent
+                </div>
+                <div className="text-xs font-bold text-white/90 sm:text-sm">
+                  ${localPlayer.inventory.reduce((s, i) => s + i.paidPrice, 0).toLocaleString()}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                  Won ({localPlayer.inventory.length})
+                </div>
+                {(() => {
+                  const net = localPlayer.inventory.reduce((s, i) => s + i.profit, 0);
+                  return (
+                    <div
+                      className={`text-xs font-bold sm:text-sm ${
+                        net > 0 ? 'text-emerald-400' : net < 0 ? 'text-rose-400' : 'text-white/75'
+                      }`}
+                    >
+                      {net >= 0 ? `+$${net.toLocaleString()}` : `-$${Math.abs(net).toLocaleString()}`}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

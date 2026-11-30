@@ -258,6 +258,7 @@ class NetworkTransport {
 
   private startPolling(): void {
     this.stopPolling();
+    let consecutive404s = 0;
     this.pollTimer = setInterval(async () => {
       if (!this._roomCode || !this._playerId) return;
       try {
@@ -266,12 +267,16 @@ class NetworkTransport {
           { cache: 'no-store' }
         );
         if (res.status === 404) {
-          this.stopPolling();
-          this.onErrorCb?.(
-            'Room state was lost on serverless cold start/instance switch. Connect free Upstash Redis in Vercel Storage for persistent rooms.'
-          );
+          consecutive404s += 1;
+          if (consecutive404s >= 3) {
+            this.stopPolling();
+            this.onErrorCb?.(
+              'Room state was lost on serverless instance switch. Connect free Upstash Redis in Vercel Storage for persistent rooms.'
+            );
+          }
           return;
         }
+        consecutive404s = 0;
         if (!res.ok) return;
         const data = (await res.json()) as { ok?: boolean; state?: GameState };
         if (data.ok && data.state) {
