@@ -20,10 +20,19 @@ if (!TOKEN || !CLIENT_ID) {
 }
 
 const commands = [
+  {
+    name: 'launch',
+    type: 4, // PRIMARY_ENTRY_POINT — lets Discord launch the Activity directly with no bot running
+    description: 'Launch Bid Wars 3D Auction',
+    handler: 2, // DISCORD_LAUNCH_ACTIVITY
+    integration_types: [0, 1],
+    contexts: [0, 1, 2],
+  },
   new SlashCommandBuilder()
     .setName('play')
-    .setDescription('Launch the Bid Wars 3D Auction Activity in this voice channel!'),
-].map((cmd) => cmd.toJSON());
+    .setDescription('Launch the Bid Wars 3D Auction Activity in this voice channel!')
+    .toJSON(),
+];
 
 const rest = new REST({ version: '10' }).setToken(TOKEN);
 

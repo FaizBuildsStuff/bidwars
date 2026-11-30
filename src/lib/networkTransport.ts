@@ -254,9 +254,16 @@ class NetworkTransport {
       if (!this._roomCode || !this._playerId) return;
       try {
         const res = await fetch(
-          `/api/multiplayer?roomCode=${encodeURIComponent(this._roomCode)}&playerId=${encodeURIComponent(this._playerId)}`,
+          `/api/multiplayer?roomCode=${encodeURIComponent(this._roomCode)}&playerId=${encodeURIComponent(this._playerId)}&_t=${Date.now()}`,
           { cache: 'no-store' }
         );
+        if (res.status === 404) {
+          this.stopPolling();
+          this.onErrorCb?.(
+            'Room state was lost on serverless cold start/instance switch. Connect free Upstash Redis in Vercel Storage for persistent rooms.'
+          );
+          return;
+        }
         if (!res.ok) return;
         const data = (await res.json()) as { ok?: boolean; state?: GameState };
         if (data.ok && data.state) {
