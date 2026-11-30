@@ -366,7 +366,7 @@ export function syncRoomClock(room: VercelRoom): boolean {
     return changed;
   }
 
-  const elapsedSec = Math.min(30, Math.floor((now - room.lastTickAt) / 1000));
+  const elapsedSec = Math.min(10, Math.floor((now - room.lastTickAt) / 1000));
   if (elapsedSec < 1) return changed;
 
   for (let step = 0; step < elapsedSec; step++) {

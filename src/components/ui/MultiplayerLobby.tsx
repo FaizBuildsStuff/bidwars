@@ -270,13 +270,18 @@ export function MultiplayerLobby({
     setErrorMsg('');
     try {
       await ensureConnected();
-      const instanceId = discordInfo.instanceId || discordInfo.channelId || 'discord-lobby';
-      const result = await transport.joinRoom(instanceId, buildPayload('discord'));
+      // Derive a short, consistent room code from the instanceId so the server
+      // stores a readable key (e.g. "DC-A3F7B2") rather than the full long compound id.
+      const rawId = discordInfo.instanceId || discordInfo.channelId || 'discord-lobby';
+      // Take the last 6 alphanumeric characters of the id as the room suffix
+      const shortSuffix = rawId.replace(/[^A-Z0-9a-z]/g, '').slice(-6).toUpperCase().padStart(6, '0');
+      const discordRoomCode = `DC${shortSuffix}`;
+      const result = await transport.joinRoom(discordRoomCode, buildPayload('discord'));
       enterMultiplayerLobby(result.roomCode, result.playerId, 'discord');
       setStatus('inroom');
     } catch (e) {
       setStatus('error');
-      setErrorMsg((e as Error).message || 'Discord Activity join failed.');
+      setErrorMsg((e as Error).message || 'Discord Activity join failed. Retry in a moment.');
     }
   };
 
@@ -501,9 +506,7 @@ export function MultiplayerLobby({
                   {discordInfo.isEmbedded ? 'Voice Channel Lobby' : 'Room Code'}
                 </div>
                 <div className="text-lg sm:text-2xl font-mono font-bold tracking-[0.18em] sm:tracking-[0.3em] text-amber-200 truncate">
-                  {discordInfo.isEmbedded
-                    ? `VC-${onlineRoomCode.slice(-6)}`
-                    : onlineRoomCode}
+                  {onlineRoomCode}
                 </div>
               </div>
               <div className="flex items-center gap-3">
