@@ -214,16 +214,24 @@ class NetworkTransport {
     action: string,
     extra: Record<string, unknown> | JoinRoomPayload = {}
   ): Promise<{ roomCode: string; playerId: string; state?: GameState }> {
-    const res = await fetch('/api/multiplayer', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action,
-        roomCode: this._roomCode ?? undefined,
-        playerId: this._playerId ?? undefined,
-        ...extra,
-      }),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    let res: Response;
+    try {
+      res = await fetch('/api/multiplayer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          action,
+          roomCode: this._roomCode ?? undefined,
+          playerId: this._playerId ?? undefined,
+          ...extra,
+        }),
+      });
+    } finally {
+      clearTimeout(timer);
+    }
 
     const data = (await res.json()) as {
       ok?: boolean;

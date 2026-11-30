@@ -66,13 +66,18 @@ export async function initDiscordActivity(): Promise<DiscordContextInfo> {
     await sdkInstance.ready();
 
     // OAuth2 Authorization + Server-side Token Exchange
-    // Omit prompt: 'none' so first-time friends get the 1-click Authorize popup
-    const { code } = await sdkInstance.commands.authorize({
-      client_id: clientId,
-      response_type: 'code',
-      state: '',
-      scope: ['identify', 'guilds'],
-    });
+    // Use ['identify'] only (all we need for username & avatar) + 10s timeout so it never hangs
+    const { code } = await Promise.race([
+      sdkInstance.commands.authorize({
+        client_id: clientId,
+        response_type: 'code',
+        state: '',
+        scope: ['identify'],
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Discord authorize timed out')), 10_000)
+      ),
+    ]);
 
     // Note: Discord Activities proxy routes relative paths through /.proxy/ automatically
     const tokenRes = await fetch('/api/discord/token', {

@@ -103,7 +103,12 @@ interface MultiplayerLobbyProps {
 }
 
 export function MultiplayerLobby({ discordInfo, onPractice }: MultiplayerLobbyProps) {
-  const [screen, setScreen] = useState<Screen>('mode');
+  const [screen, setScreen] = useState<Screen>(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('frame_id')) {
+      return 'discord';
+    }
+    return 'mode';
+  });
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [status, setStatus] = useState<'idle' | 'connecting' | 'inroom' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
