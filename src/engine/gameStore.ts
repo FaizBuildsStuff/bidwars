@@ -73,7 +73,7 @@ function createInitialPlayers(config: RoomConfig): Player[] {
 
 const DEFAULT_CONFIG: RoomConfig = {
   playerCount: 5,
-  humanName: 'Challenger',
+  humanName: '',
   roundDurationSec: 20,
   totalRounds: 10,
   mode: 'local',

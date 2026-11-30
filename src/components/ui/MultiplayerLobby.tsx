@@ -162,16 +162,26 @@ export function MultiplayerLobby({
   // Once we have a roomCode in the store, show the room UI
   const inRoom = isMultiplayer && !!onlineRoomCode;
 
+  // Load saved nickname from localStorage once
+  useEffect(() => {
+    if (typeof window === 'undefined' || discordInfo.isEmbedded) return;
+    const saved = window.localStorage.getItem('bidwars_player_name');
+    if (saved && !config.humanName) {
+      setHumanName(saved);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Subscribe to server events — error and disconnect only.
   // game:state → applyServerState is handled by BidWarsGame (always-on subscription).
   useEffect(() => {
     const unsubErr = transport.onError((msg) => {
       setStatus('error');
-      setErrorMsg(msg || 'Server error');
+      setErrorMsg(msg || 'Connection issue. Please try again.');
     });
     const unsubDisconnect = transport.onDisconnect(() => {
       setStatus('error');
-      setErrorMsg('Disconnected from server. Please refresh and try again.');
+      setErrorMsg('Connection lost. Click Retry or Leave to reconnect.');
     });
     return () => {
       unsubErr();
@@ -322,14 +332,14 @@ export function MultiplayerLobby({
       <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-amber-600/60 to-transparent" />
       <div className="absolute bottom-0 inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-amber-900/40 to-transparent" />
 
-      <div className="relative w-full max-w-2xl mx-4 max-h-[90dvh] overflow-y-auto rounded-3xl border border-amber-800/40 bg-gradient-to-b from-[#1a0d06] to-[#120906] p-8 shadow-2xl shadow-black/60">
+      <div className="relative w-full max-w-2xl mx-2 sm:mx-4 max-h-[94dvh] overflow-y-auto rounded-2xl sm:rounded-3xl border border-amber-800/40 bg-gradient-to-b from-[#1a0d06] to-[#120906] p-4 sm:p-8 shadow-2xl shadow-black/60">
 
         {/* Header */}
-        <div className="mb-8 text-center">
-          <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.4em] text-amber-600/70">
+        <div className="mb-5 sm:mb-8 text-center">
+          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.4em] text-amber-600/70">
             Grand Auction Hall
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-amber-100">Bid Wars</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-amber-100">Bid Wars</h1>
         </div>
 
         {/* ── Mode selection ── */}
@@ -342,8 +352,14 @@ export function MultiplayerLobby({
               <input
                 type="text"
                 value={config.humanName}
-                onChange={(e) => setHumanName(e.target.value)}
-                placeholder="Enter your display name"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setHumanName(val);
+                  if (typeof window !== 'undefined') {
+                    window.localStorage.setItem('bidwars_player_name', val);
+                  }
+                }}
+                placeholder="Enter your name..."
                 maxLength={24}
                 className="w-full rounded-xl border border-amber-800/50 bg-[#0d0603] px-4 py-2.5 text-sm font-semibold text-amber-100 placeholder-amber-800/60 focus:border-amber-500/60 focus:outline-none"
               />
@@ -384,7 +400,7 @@ export function MultiplayerLobby({
             <h2 className="text-xs font-bold uppercase tracking-widest text-amber-600/80">
               Online Multiplayer
             </h2>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <button
                 onClick={handleCreateRoom}
                 disabled={status === 'connecting'}
@@ -479,11 +495,15 @@ export function MultiplayerLobby({
         {inRoom && (
           <div className="space-y-6">
             {/* Room code bar */}
-            <div className="flex items-center justify-between rounded-xl border border-amber-800/40 bg-amber-950/30 px-5 py-3">
-              <div>
-                <div className="text-[10px] uppercase tracking-widest text-amber-600/70">Room Code</div>
-                <div className="text-2xl font-mono font-bold tracking-[0.3em] text-amber-200">
-                  {onlineRoomCode}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-800/40 bg-amber-950/30 px-4 sm:px-5 py-3">
+              <div className="min-w-0">
+                <div className="text-[10px] uppercase tracking-widest text-amber-600/70">
+                  {discordInfo.isEmbedded ? 'Voice Channel Lobby' : 'Room Code'}
+                </div>
+                <div className="text-lg sm:text-2xl font-mono font-bold tracking-[0.18em] sm:tracking-[0.3em] text-amber-200 truncate">
+                  {discordInfo.isEmbedded
+                    ? `VC-${onlineRoomCode.slice(-6)}`
+                    : onlineRoomCode}
                 </div>
               </div>
               <div className="flex items-center gap-3">
